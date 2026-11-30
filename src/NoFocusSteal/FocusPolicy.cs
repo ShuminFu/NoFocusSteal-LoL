@@ -148,18 +148,15 @@ public static class FocusPolicy
                            || (s.LastTyping.HasValue && Elapsed(s.LastTyping.Value, s.LastIntent.Value) > 0));
         bool launchedByYou = (!movedOn && LaunchedAfter(s, s.LastIntent, o)) || LaunchedAfter(s, s.LastClickInPrevious, o);
 
-        bool lobbyOk = LobbyMayComeForward(s, o, clicking, recentIntent);
+        bool lobbyOk = LobbyMayComeForward(s, o);
         if (s.NextIsLobby && lobbyOk)
         {
-            if (s.LeftGameRecently || s.PreviousWasGame) return Allow("you just left a match");
             if (UnusedByPreviousClick(s, o, s.LastClickOnNext))
                 return Allow("follows your click");
             if (UnusedByPreviousClick(s, o, s.LastSwitchKey))
                 return Allow("follows your Alt or Win key");
             if (SwitcherClickForNext(s, o))
                 return Allow("follows your taskbar or tray click");
-            if (s.PreviousGone) return Allow("previous window was closed or minimized");
-            if (launchedByYou) return Allow("an app you just launched");
             return Allow("follows your click or keypress");
         }
         bool holdLobby = HoldingLobby(s) && !UserAskedToLeaveLobby(s, o);
@@ -230,19 +227,18 @@ public static class FocusPolicy
     }
 
     /// <summary>
-    /// The League lobby may come forward after a match (including a brief hop through WeGame's
-    /// "other" page), when you click it, when you Alt/Win-switch to it, or when you open it from
-    /// WeGame. Being in another app, including a remote-control window, is not enough, even if
-    /// the leftover cursor is still sitting over the lobby.
+    /// The League lobby may come forward only when you yourself asked for it: a click
+    /// on the lobby window, a matching taskbar / thumbnail / tray click, or Alt/Win.
+    /// Leaving a match, a WeGame or splash handoff, launch grace, or a process restart
+    /// is not enough. Being in another app is not enough, even if a leftover cursor is
+    /// sitting over the lobby.
     /// </summary>
-    private static bool LobbyMayComeForward(FocusSnapshot s, PolicyOptions o, bool clicking, bool recentIntent)
+    private static bool LobbyMayComeForward(FocusSnapshot s, PolicyOptions o)
     {
         if (!s.NextIsLobby) return true;
-        if (s.LeftGameRecently || s.PreviousWasGame) return true;
         if (UnusedByPreviousClick(s, o, s.LastClickOnNext)) return true;
         if (UnusedByPreviousClick(s, o, s.LastSwitchKey)) return true;
         if (SwitcherClickForNext(s, o)) return true;
-        if (s.PreviousWasLobbyLauncher && (s.PreviousGone || clicking || recentIntent)) return true;
         return false;
     }
 

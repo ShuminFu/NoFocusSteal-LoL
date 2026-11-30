@@ -333,21 +333,23 @@ public class FocusPolicyTests
     }
 
     [Fact]
-    public void LobbyMayComeForwardAfterLeavingAMatch()
+    public void LobbyIsBlockedAfterLeavingAMatch()
     {
         var s = LobbySteal(lastIntentAgo: 20000);
         s.LeftGameRecently = true;
         var d = Decide(s, ProtectionMode.Strict);
-        Assert.Equal(Verdict.Allowed, d.Verdict);
-        Assert.Equal("you just left a match", d.Reason);
+        Assert.Equal(Verdict.Blocked, d.Verdict);
+        Assert.Equal("app is on your block list", d.Reason);
     }
 
     [Fact]
-    public void LobbyMayComeForwardWhenPreviousWasTheGame()
+    public void LobbyIsBlockedWhenPreviousWasTheGame()
     {
         var s = LobbySteal(lastIntentAgo: 20000);
         s.PreviousWasGame = true;
-        Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.Strict).Verdict);
+        var d = Decide(s, ProtectionMode.Strict);
+        Assert.Equal(Verdict.Blocked, d.Verdict);
+        Assert.Equal("app is on your block list", d.Reason);
     }
 
     [Fact]
@@ -387,14 +389,14 @@ public class FocusPolicyTests
     }
 
     [Fact]
-    public void LobbyMayComeForwardWhenWeGameSplashCloses()
+    public void LobbyIsBlockedWhenWeGameSplashCloses()
     {
         var s = LobbySteal(lastIntentAgo: 20000);
         s.PreviousWasLobbyLauncher = true;
         s.PreviousGone = true;
         var d = Decide(s, ProtectionMode.Strict);
-        Assert.Equal(Verdict.Allowed, d.Verdict);
-        Assert.Equal("previous window was closed or minimized", d.Reason);
+        Assert.Equal(Verdict.Blocked, d.Verdict);
+        Assert.Equal("app is on your block list", d.Reason);
     }
 
     [Fact]
@@ -597,15 +599,25 @@ public class FocusPolicyTests
     }
 
     [Fact]
-    public void LobbyMayComeForwardAfterLeavingAMatchEvenIfAnotherPageCameFirst()
+    public void LobbyIsBlockedAfterLeavingAMatchEvenIfAnotherPageCameFirst()
     {
-        // After a match, WeGame's "other" page can flash first; the lobby should still be allowed.
+        // After a match, WeGame's "other" page can flash first; the lobby must still wait for a click.
         var s = LobbySteal(lastIntentAgo: 20000);
         s.PreviousWasGame = false;
         s.LeftGameRecently = true;
         var d = Decide(s, ProtectionMode.Strict);
-        Assert.Equal(Verdict.Allowed, d.Verdict);
-        Assert.Equal("you just left a match", d.Reason);
+        Assert.Equal(Verdict.Blocked, d.Verdict);
+        Assert.Equal("app is on your block list", d.Reason);
+    }
+
+    [Fact]
+    public void LobbyIsBlockedOnLaunchGraceAlone()
+    {
+        var s = LobbySteal(lastIntentAgo: 4000);
+        s.NextProcessStart = Now - 3800;
+        var d = Decide(s, ProtectionMode.Strict);
+        Assert.Equal(Verdict.Blocked, d.Verdict);
+        Assert.Equal("app is on your block list", d.Reason);
     }
 
     [Fact]

@@ -9,21 +9,35 @@ namespace NoFocusSteal;
 /// some other window, or hide it, while they keep the mouse captured. In those cases
 /// the click is still meant for the foreground window, not whatever happens to be
 /// under the leftover cursor.
-/// A visible cursor with no capture still counts as a click on the window under the
-/// point, so you can click a background window (including the lobby) to bring it forward.
+/// A visible cursor that has recently moved, with no capture, still counts as a click
+/// on the window under the point, so you can click a background window (including the
+/// lobby) to bring it forward. A visible cursor that has been sitting still over another
+/// window is treated as leftover, and the click stays with the foreground app.
 /// </summary>
 internal static class ClickTarget
 {
-    public static IntPtr Resolve(IntPtr underRoot, IntPtr foregroundRoot, IntPtr capturedRoot, bool cursorVisible)
+    /// <summary>
+    /// If the pointer has not moved for this long, a visible cursor over a background
+    /// window is treated as leftover rather than a deliberate click on that window.
+    /// </summary>
+    public const int StaleCursorMs = 2000;
+
+    public static IntPtr Resolve(IntPtr underRoot, IntPtr foregroundRoot, IntPtr capturedRoot, bool cursorVisible, bool cursorRecentlyMoved = true)
     {
         if (capturedRoot != IntPtr.Zero)
             return capturedRoot;
         if (!cursorVisible && foregroundRoot != IntPtr.Zero)
             return foregroundRoot;
+        if (cursorVisible
+            && foregroundRoot != IntPtr.Zero
+            && underRoot != IntPtr.Zero
+            && underRoot != foregroundRoot
+            && !cursorRecentlyMoved)
+            return foregroundRoot;
         return underRoot;
     }
 
-    public static IntPtr ResolveFromDesktop(IntPtr under, IntPtr foreground)
+    public static IntPtr ResolveFromDesktop(IntPtr under, IntPtr foreground, bool cursorRecentlyMoved = true)
     {
         IntPtr captured = IntPtr.Zero;
         bool cursorVisible = true;
@@ -42,7 +56,7 @@ internal static class ClickTarget
                             && (ci.flags & Native.CURSOR_SUPPRESSED) == 0;
         }
 
-        return Resolve(Root(under), Root(foreground), captured, cursorVisible);
+        return Resolve(Root(under), Root(foreground), captured, cursorVisible, cursorRecentlyMoved);
     }
 
     private static IntPtr Root(IntPtr hwnd)

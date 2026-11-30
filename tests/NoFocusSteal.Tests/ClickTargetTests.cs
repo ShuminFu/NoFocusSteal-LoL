@@ -38,4 +38,28 @@ public class ClickTargetTests
     {
         Assert.Equal(Lobby, ClickTarget.Resolve(Lobby, IntPtr.Zero, IntPtr.Zero, cursorVisible: false));
     }
+
+    [Fact]
+    public void StaleVisibleCursorOverAnotherWindowBelongsToTheForeground()
+    {
+        Assert.Equal(Foreground, ClickTarget.Resolve(Lobby, Foreground, IntPtr.Zero, cursorVisible: true, cursorRecentlyMoved: false));
+    }
+
+    [Fact]
+    public void RecentlyMovedVisibleCursorCanClickABackgroundLobby()
+    {
+        Assert.Equal(Lobby, ClickTarget.Resolve(Lobby, Foreground, IntPtr.Zero, cursorVisible: true, cursorRecentlyMoved: true));
+    }
+
+    [Fact]
+    public void StaleCursorStillClicksTheForegroundWhenThePointerIsAlreadyOnIt()
+    {
+        Assert.Equal(Foreground, ClickTarget.Resolve(Foreground, Foreground, IntPtr.Zero, cursorVisible: true, cursorRecentlyMoved: false));
+    }
+
+    [Fact]
+    public void CaptureStillWinsOverAStaleVisibleCursor()
+    {
+        Assert.Equal(Captured, ClickTarget.Resolve(Lobby, Foreground, Captured, cursorVisible: true, cursorRecentlyMoved: false));
+    }
 }

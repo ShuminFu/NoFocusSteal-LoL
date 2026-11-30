@@ -182,7 +182,10 @@ internal sealed class InputTracker : NativeWindow, IDisposable
                 {
                     IntPtr under = Native.WindowFromPoint(cursor);
                     IntPtr foreground = Native.GetForegroundWindow();
-                    clicked = ClickTarget.ResolveFromDesktop(under, foreground);
+                    int? lastMove = LastMouseMoveAtOrBefore(time);
+                    bool recentlyMoved = lastMove.HasValue
+                        && FocusPolicy.Elapsed(time, lastMove.Value) <= ClickTarget.StaleCursorMs;
+                    clicked = ClickTarget.ResolveFromDesktop(under, foreground, recentlyMoved);
                     // Only the resolved target counts: a leftover cursor sitting on the
                     // lobby's taskbar button must not tag a click that actually went to
                     // Chrome, Grok Bot, or another app as a switcher click.

@@ -372,6 +372,38 @@ public class FocusPolicyTests
         Assert.Equal("app is on your block list", d.Reason);
     }
 
+
+    [Fact]
+    public void LobbyIsBlockedWhenYouTypedAfterALobbyClick()
+    {
+        var s = LobbySteal(lastIntentAgo: 20000);
+        s.LastClickOnNext = Now - 400;
+        s.LastTyping = Now - 80;
+        var d = Decide(s, ProtectionMode.Strict);
+        Assert.Equal(Verdict.Blocked, d.Verdict);
+    }
+
+    [Fact]
+    public void LobbyIsBlockedWhenItsClickWasAlreadySpentByAnEarlierBlock()
+    {
+        var s = LobbySteal(lastIntentAgo: 20000);
+        s.LastClickOnNext = Now - 200;
+        s.HasLobbyBlockedTick = true;
+        s.LobbyBlockedTick = Now - 60;
+        var d = Decide(s, ProtectionMode.Strict);
+        Assert.Equal(Verdict.Blocked, d.Verdict);
+    }
+
+    [Fact]
+    public void LobbyMayComeForwardWhenYouClickItAfterAnEarlierBlock()
+    {
+        var s = LobbySteal(lastIntentAgo: 20000);
+        s.HasLobbyBlockedTick = true;
+        s.LobbyBlockedTick = Now - 400;
+        s.LastClickOnNext = Now - 80;
+        Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.Strict).Verdict);
+    }
+
     [Fact]
     public void LobbyMayComeForwardWhenYouClickIt()
     {

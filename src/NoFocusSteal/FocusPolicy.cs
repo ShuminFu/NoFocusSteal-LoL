@@ -91,6 +91,10 @@ public sealed class FocusSnapshot
     public int LobbyFocusTick;
     /// <summary>A League lobby window is still visible and not minimized.</summary>
     public bool LobbyStillVisible;
+    /// <summary>Tick of the last time we blocked the lobby. 0 if never. A lobby click at or before
+    /// that block is spent: the lobby's retry must not reuse it.</summary>
+    public int LobbyBlockedTick;
+    public bool HasLobbyBlockedTick;
 }
 
 public sealed class PolicyOptions
@@ -255,6 +259,16 @@ public static class FocusPolicy
         if (s.LastClickInPrevious.HasValue
             && Elapsed(s.EventTime, s.LastClickInPrevious.Value) <= o.IntentWindowMs
             && Elapsed(s.LastClickInPrevious.Value, intent.Value) >= 0)
+            return false;
+        // Typing in the window you are already in, after a lobby click or taskbar click,
+        // means you stayed there. That earlier lobby click must not bring the lobby forward.
+        if (s.LastTyping.HasValue
+            && Elapsed(s.EventTime, s.LastTyping.Value) <= o.TypingWindowMs
+            && Elapsed(s.LastTyping.Value, intent.Value) >= 0)
+            return false;
+        // A click that was already considered when we blocked the lobby is spent.
+        // The lobby often tries again a few dozen milliseconds later.
+        if (s.HasLobbyBlockedTick && Elapsed(s.LobbyBlockedTick, intent.Value) >= 0)
             return false;
         return true;
     }

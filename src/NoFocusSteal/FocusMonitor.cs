@@ -53,6 +53,8 @@ internal sealed class FocusMonitor : IDisposable
     private const int LobbyAfterGameGraceMs = 15000;
     private int _lastGameFocusTick;
     private int _lastLobbyFocusTick;
+    private int _lastLobbyBlockedTick;
+    private bool _hasLobbyBlockedTick;
     private readonly uint _ownPid = (uint)Process.GetCurrentProcess().Id;
     private IntPtr _hook;
     private WindowInfo _tracked;
@@ -226,17 +228,27 @@ internal sealed class FocusMonitor : IDisposable
             PreviousWasLobbyLauncher = prev != null && IsLolLobbyLauncher(prev.ExeName),
             LeftGameRecently = _lastGameFocusTick != 0
                                && FocusPolicy.Elapsed(p.EventTime, _lastGameFocusTick) <= LobbyAfterGameGraceMs,
-            LastClickOnNext = _input.LastClickAtOrBefore(judgeTime, w => IsWindowOf(w, next)),
+            LastClickOnNext = _input.LastClickAtOrBefore(judgeTime, w => IsWindowOf(w, next),
+                outsideForegroundOnly: IsLolLobby(next.ExeName)),
             LastSwitchKey = _input.LastSwitchKeyAtOrBefore(judgeTime),
             PreviousIsLobby = prev != null && IsLolLobby(prev.ExeName),
-            LastClickOnSwitcher = _input.LastSwitcherClickAtOrBefore(judgeTime, _ => true),
+            LastClickOnSwitcher = _input.LastSwitcherClickAtOrBefore(judgeTime, _ => true,
+                outsideForegroundOnly: IsLolLobby(next.ExeName)),
             SwitcherTargetsNext = _input.LastSwitcherClickAtOrBefore(judgeTime,
-                                      name => SwitcherClick.Matches(name, next.Title, next.ExeName)) != null,
+                                      name => SwitcherClick.Matches(name, next.Title, next.ExeName),
+                                      outsideForegroundOnly: IsLolLobby(next.ExeName)) != null,
             LobbyFocusTick = _lastLobbyFocusTick,
+            LobbyBlockedTick = _lastLobbyBlockedTick,
+            HasLobbyBlockedTick = _hasLobbyBlockedTick,
             LobbyStillVisible = LobbyIsStillVisible(prev),
         };
 
         Decision decision = FocusPolicy.Decide(snapshot, options);
+        if (decision.Verdict == Verdict.Blocked && IsLolLobby(next.ExeName))
+        {
+            _lastLobbyBlockedTick = p.EventTime;
+            _hasLobbyBlockedTick = true;
+        }
         var entry = new LogEntry
         {
             Time = DateTime.Now,

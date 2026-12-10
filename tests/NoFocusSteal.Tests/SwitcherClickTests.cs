@@ -101,6 +101,13 @@ public class SwitcherClickTests
     }
 
     [Fact]
+    public void LongerLabelContainingChineseLobbyNameDoesNotMatch()
+    {
+        Assert.False(SwitcherClick.Matches("预约关注《英雄联盟：曙光》", "League of Legends", "LeagueClientUx.exe"));
+        Assert.False(SwitcherClick.Matches("英雄联盟手游", "League of Legends", "LeagueClientUx.exe"));
+    }
+
+    [Fact]
     public void PointInChromeDoesNotHitATaskbarButtonRect()
     {
         // Taskbar button along the bottom; a click in the Chrome window above it

@@ -104,7 +104,9 @@ internal static class SwitcherClick
 
         foreach (string candidate in MatchCandidates(windowTitle, exeName))
         {
-            if (ContainsIgnoreCase(name, candidate) || ContainsIgnoreCase(candidate, name))
+            // Exact name only. A longer label that merely contains "英雄联盟"
+            // (WeGame promos such as 预约关注《英雄联盟：曙光》) is not the lobby button.
+            if (string.Equals(name, candidate, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
@@ -205,9 +207,6 @@ internal static class SwitcherClick
 
     private static bool EqualsI(string a, string b) =>
         string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-
-    private static bool ContainsIgnoreCase(string haystack, string needle) =>
-        haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
 
     internal static bool RectContains(double left, double top, double width, double height, int x, int y) =>
         width > 0 && height > 0

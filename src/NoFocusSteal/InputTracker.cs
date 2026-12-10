@@ -21,9 +21,15 @@ internal sealed class InputTracker : NativeWindow, IDisposable
     private readonly int[] _clicks = new int[HistorySize];
     private readonly IntPtr[] _clickWindows = new IntPtr[HistorySize];
     private readonly string[] _clickSwitcherNames = new string[HistorySize];
+    // True when the pointer at button-down was outside the foreground window's rectangle.
+    // A click inside the window you are already in is working there, even if a leftover
+    // cursor reports a different window under the point.
+    private readonly bool[] _clickOutsideForeground = new bool[HistorySize];
     private int _clickCount, _clickNext;
     private int _intentCount, _intentNext, _switchKeyCount, _switchKeyNext, _typingCount, _typingNext, _moveCount, _moveNext;
     private int _lastMoveRecorded;
+    private bool _hasAbsolutePos;
+    private int _lastAbsX, _lastAbsY;
     private bool _ctrl, _alt, _win;
     private IntPtr _buffer = Marshal.AllocHGlobal(256);
     private uint _bufferSize = 256;
@@ -89,26 +95,39 @@ internal sealed class InputTracker : NativeWindow, IDisposable
     public int? LastMouseMoveAtOrBefore(int time) => LatestAtOrBefore(_moves, _moveCount, time);
 
     /// <summary>Latest click at or before <paramref name="time"/> whose top-level window satisfies <paramref name="where"/>.</summary>
-    public int? LastClickAtOrBefore(int time, Func<IntPtr, bool> where)
+    public int? LastClickAtOrBefore(int time, Func<IntPtr, bool> where) =>
+        LastClickAtOrBefore(time, where, outsideForegroundOnly: false);
+
+    /// <summary>
+    /// Latest matching click. When <paramref name="outsideForegroundOnly"/> is set, clicks whose
+    /// pointer was inside the foreground window are ignored: those are clicks in the app you are
+    /// already using, even if the cursor position names another window.
+    /// </summary>
+    public int? LastClickAtOrBefore(int time, Func<IntPtr, bool> where, bool outsideForegroundOnly)
     {
         int? best = null;
         for (int i = 0; i < _clickCount; i++)
         {
             int t = _clicks[i];
             if (FocusPolicy.Elapsed(time, t) < 0 || !where(_clickWindows[i])) continue;
+            if (outsideForegroundOnly && !_clickOutsideForeground[i]) continue;
             if (best == null || FocusPolicy.Elapsed(t, best.Value) > 0) best = t;
         }
         return best;
     }
 
     /// <summary>Latest click on the taskbar, a thumbnail, or Alt+Tab whose button name satisfies <paramref name="nameMatches"/>.</summary>
-    public int? LastSwitcherClickAtOrBefore(int time, Func<string, bool> nameMatches)
+    public int? LastSwitcherClickAtOrBefore(int time, Func<string, bool> nameMatches) =>
+        LastSwitcherClickAtOrBefore(time, nameMatches, outsideForegroundOnly: false);
+
+    public int? LastSwitcherClickAtOrBefore(int time, Func<string, bool> nameMatches, bool outsideForegroundOnly)
     {
         int? best = null;
         for (int i = 0; i < _clickCount; i++)
         {
             int t = _clicks[i];
             if (FocusPolicy.Elapsed(time, t) < 0) continue;
+            if (outsideForegroundOnly && !_clickOutsideForeground[i]) continue;
             string name = _clickSwitcherNames[i];
             if (name == null || !nameMatches(name)) continue;
             if (best == null || FocusPolicy.Elapsed(t, best.Value) > 0) best = t;
@@ -178,10 +197,12 @@ internal sealed class InputTracker : NativeWindow, IDisposable
                 // in it, clicking anything else is asking to switch. The monitor decides which once it knows.
                 IntPtr clicked = IntPtr.Zero;
                 string switcherName = null;
+                bool outsideForeground = false;
                 if (Native.GetCursorPos(out Native.POINT cursor))
                 {
                     IntPtr under = Native.WindowFromPoint(cursor);
                     IntPtr foreground = Native.GetForegroundWindow();
+                    outsideForeground = IsOutsideWindow(foreground, cursor);
                     int? lastMove = LastMouseMoveAtOrBefore(time);
                     bool recentlyMoved = lastMove.HasValue
                         && FocusPolicy.Elapsed(time, lastMove.Value) <= ClickTarget.StaleCursorMs;
@@ -194,6 +215,7 @@ internal sealed class InputTracker : NativeWindow, IDisposable
                 }
                 _clickWindows[_clickNext] = clicked;
                 _clickSwitcherNames[_clickNext] = switcherName;
+                _clickOutsideForeground[_clickNext] = outsideForeground;
                 Push(_clicks, ref _clickNext, ref _clickCount, time);
             }
 
@@ -201,7 +223,21 @@ internal sealed class InputTracker : NativeWindow, IDisposable
             // (X-Mouse / "focus follows mouse"). Mice report hundreds of moves a second, so thin them out.
             ushort moveFlags = (ushort)Marshal.ReadInt16(_buffer, data);
             int dx = Marshal.ReadInt32(_buffer, data + 12), dy = Marshal.ReadInt32(_buffer, data + 16);
-            bool moved = dx != 0 || dy != 0 || (moveFlags & 0x01) != 0; // MOUSE_MOVE_ABSOLUTE: tablets, touchpads
+            bool moved;
+            if ((moveFlags & 0x01) != 0) // MOUSE_MOVE_ABSOLUTE: tablets, touchpads, some remote-control devices
+            {
+                // Absolute packets repeat the position even when the pointer did not move.
+                // Counting those as movement kept a leftover cursor "recent", so a click in
+                // another app was attributed to whatever sat under that cursor (often the lobby).
+                moved = !_hasAbsolutePos || dx != _lastAbsX || dy != _lastAbsY;
+                _hasAbsolutePos = true;
+                _lastAbsX = dx;
+                _lastAbsY = dy;
+            }
+            else
+            {
+                moved = dx != 0 || dy != 0;
+            }
             if (moved && (_moveCount == 0 || FocusPolicy.Elapsed(time, _lastMoveRecorded) >= 30))
             {
                 Push(_moves, ref _moveNext, ref _moveCount, time);
@@ -279,6 +315,16 @@ internal sealed class InputTracker : NativeWindow, IDisposable
             if (best == null || FocusPolicy.Elapsed(t, best.Value) > 0) best = t;
         }
         return best;
+    }
+
+
+    private static bool IsOutsideWindow(IntPtr hwnd, Native.POINT pt)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        IntPtr root = Native.GetAncestor(hwnd, Native.GA_ROOT);
+        if (root == IntPtr.Zero) root = hwnd;
+        if (!Native.GetWindowRect(root, out Native.RECT rc)) return false;
+        return pt.X < rc.Left || pt.X >= rc.Right || pt.Y < rc.Top || pt.Y >= rc.Bottom;
     }
 
     public void Dispose()

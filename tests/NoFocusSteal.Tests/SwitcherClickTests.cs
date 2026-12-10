@@ -16,6 +16,17 @@ public class SwitcherClickTests
         Assert.True(SwitcherClick.Matches("League of Legends - 1 running window", "League of Legends", "LeagueClientUx.exe"));
     }
 
+
+    [Fact]
+    public void MatchesChineseRunningWindowSuffix()
+    {
+        // Windows 10 Chinese taskbar names the button "League of Legends - 1 个运行窗口".
+        // "个窗口" is not a substring of "个运行窗口", because 运行 sits between them.
+        Assert.True(SwitcherClick.Matches("League of Legends - 1 个运行窗口", "League of Legends", "LeagueClientUx.exe"));
+        Assert.True(SwitcherClick.Matches("英雄联盟 - 1 个运行窗口", "League of Legends", "LeagueClientUx.exe"));
+        Assert.Equal("Grok Bot", SwitcherClick.Normalize("Grok Bot - 1 个运行窗口"));
+    }
+
     [Fact]
     public void DoesNotMatchAnotherApp()
     {

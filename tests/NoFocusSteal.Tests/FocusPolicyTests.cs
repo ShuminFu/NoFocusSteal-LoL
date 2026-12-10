@@ -404,6 +404,37 @@ public class FocusPolicyTests
         Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.Strict).Verdict);
     }
 
+
+    [Fact]
+    public void LobbyMayComeForwardWhenYouClickItsThumbnailAfterAnEarlierBlock()
+    {
+        // Manual open after a match: the lobby was already blocked, then you click its
+        // taskbar thumbnail. That later switcher click must still bring the lobby forward.
+        var s = LobbySteal(lastIntentAgo: 20000);
+        s.HasLobbyBlockedTick = true;
+        s.LobbyBlockedTick = Now - 400;
+        s.LastClickOnSwitcher = Now - 80;
+        s.SwitcherTargetsNext = true;
+        var d = Decide(s, ProtectionMode.Strict);
+        Assert.Equal(Verdict.Allowed, d.Verdict);
+        Assert.Equal("follows your taskbar or tray click", d.Reason);
+    }
+
+    [Fact]
+    public void AllowListedTelegramMayComeForwardWhenLobbyIsOnlyInTheBackground()
+    {
+        // You already left the lobby for another window, then clicked Telegram.
+        // A lobby window that is still open in the background must not block Telegram.
+        var s = Steal(lastIntentAgo: 20000);
+        s.Rule = AppRule.Allow;
+        s.PreviousIsLobby = false;
+        s.LobbyStillVisible = true;
+        s.LobbyFocusTick = Now - 200;
+        var d = Decide(s, ProtectionMode.Strict);
+        Assert.Equal(Verdict.Allowed, d.Verdict);
+        Assert.Equal("app is on your allow list", d.Reason);
+    }
+
     [Fact]
     public void LobbyMayComeForwardWhenYouClickIt()
     {

@@ -252,7 +252,10 @@ public static class FocusPolicy
     /// or another app must not also be treated as asking for the lobby, even if a leftover
     /// cursor was sitting on the lobby's taskbar button at that moment.
     /// </summary>
-    private static bool UnusedByPreviousClick(FocusSnapshot s, PolicyOptions o, int? intent)
+    private static bool UnusedByPreviousClick(FocusSnapshot s, PolicyOptions o, int? intent) =>
+        UnusedByPreviousClick(s, o, intent, spendAfterLobbyBlock: true);
+
+    private static bool UnusedByPreviousClick(FocusSnapshot s, PolicyOptions o, int? intent, bool spendAfterLobbyBlock)
     {
         if (!intent.HasValue) return false;
         if (Elapsed(s.EventTime, intent.Value) > o.IntentWindowMs) return false;
@@ -266,9 +269,11 @@ public static class FocusPolicy
             && Elapsed(s.EventTime, s.LastTyping.Value) <= o.TypingWindowMs
             && Elapsed(s.LastTyping.Value, intent.Value) >= 0)
             return false;
-        // A click that was already considered when we blocked the lobby is spent.
-        // The lobby often tries again a few dozen milliseconds later.
-        if (s.HasLobbyBlockedTick && Elapsed(s.LobbyBlockedTick, intent.Value) >= 0)
+        // A click on the lobby window itself that was already considered when we blocked
+        // the lobby is spent. A matching taskbar / thumbnail / tray click is not spent:
+        // that click is how you open the lobby, and the block can be the same gesture
+        // arriving a few dozen milliseconds later.
+        if (spendAfterLobbyBlock && s.HasLobbyBlockedTick && Elapsed(s.LobbyBlockedTick, intent.Value) >= 0)
             return false;
         return true;
     }
@@ -280,7 +285,7 @@ public static class FocusPolicy
     /// is yours to leave.
     /// </summary>
     private static bool HoldingLobby(FocusSnapshot s) =>
-        s.LobbyStillVisible || (s.PreviousIsLobby && !s.PreviousGone);
+        s.PreviousIsLobby && (!s.PreviousGone || s.LobbyStillVisible);
 
     /// <summary>
     /// You clicked this incoming window, pressed Alt/Win, or clicked its taskbar / Alt+Tab button,
@@ -303,7 +308,7 @@ public static class FocusPolicy
     }
 
     private static bool SwitcherClickForNext(FocusSnapshot s, PolicyOptions o) =>
-        s.SwitcherTargetsNext && UnusedByPreviousClick(s, o, s.LastClickOnSwitcher);
+        s.SwitcherTargetsNext && UnusedByPreviousClick(s, o, s.LastClickOnSwitcher, spendAfterLobbyBlock: false);
 
     /// <summary>The new window's process started no earlier than a second before <paramref name="action"/>,
     /// and not too long ago: something that action launched.</summary>

@@ -156,7 +156,9 @@ internal static class SwitcherClick
         {
             string suffix = t.Substring(dash + 3);
             if (suffix.IndexOf("running window", StringComparison.OrdinalIgnoreCase) >= 0
-                || suffix.IndexOf("个窗口", StringComparison.Ordinal) >= 0)
+                || suffix.IndexOf("个窗口", StringComparison.Ordinal) >= 0
+                || suffix.IndexOf("pinned", StringComparison.OrdinalIgnoreCase) >= 0
+                || suffix.IndexOf("已固定", StringComparison.Ordinal) >= 0)
                 t = t.Substring(0, dash);
         }
         return t.Trim();

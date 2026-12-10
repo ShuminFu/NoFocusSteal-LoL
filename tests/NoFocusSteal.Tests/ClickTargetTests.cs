@@ -62,4 +62,18 @@ public class ClickTargetTests
     {
         Assert.Equal(Captured, ClickTarget.Resolve(Lobby, Foreground, Captured, cursorVisible: true, cursorRecentlyMoved: false));
     }
+
+    [Fact]
+    public void StaleCursorOnTheTaskbarIsStillATaskbarClick()
+    {
+        IntPtr taskbar = new IntPtr(44);
+        Assert.Equal(taskbar, ClickTarget.Resolve(taskbar, Foreground, IntPtr.Zero, cursorVisible: true, cursorRecentlyMoved: false, pointerOnTaskbar: true));
+    }
+
+    [Fact]
+    public void CaptureStillWinsOverAStaleTaskbarPointer()
+    {
+        IntPtr taskbar = new IntPtr(44);
+        Assert.Equal(Captured, ClickTarget.Resolve(taskbar, Foreground, Captured, cursorVisible: true, cursorRecentlyMoved: false, pointerOnTaskbar: true));
+    }
 }

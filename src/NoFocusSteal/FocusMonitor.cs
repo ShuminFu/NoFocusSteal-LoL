@@ -64,7 +64,14 @@ internal sealed class FocusMonitor : IDisposable
         public WindowInfo Window;
         public int EventTime;
         public int LastInputInfo;
+        // The click that activated the lobby can arrive a few dozen milliseconds after
+        // the foreground event. Wait once before blocking the lobby so that click counts.
+        public bool LobbyWaited;
     }
+
+    private const int LobbyClickWaitMs = 200;
+    private readonly Timer _lobbyWaitTimer = new() { Interval = LobbyClickWaitMs };
+    private Pending _deferredLobby;
 
     public FocusMonitor(Settings settings, FocusLog log)
     {
@@ -78,6 +85,7 @@ internal sealed class FocusMonitor : IDisposable
             CheckForeground();
             foreach (var held in _bursts.Tick(Environment.TickCount)) _log.Add(held);
         };
+        _lobbyWaitTimer.Tick += (_, _) => FinishDeferredLobby();
     }
 
     public event Action<LogEntry> Blocked;
@@ -177,6 +185,22 @@ internal sealed class FocusMonitor : IDisposable
         }
     }
 
+
+    private void FinishDeferredLobby()
+    {
+        _lobbyWaitTimer.Stop();
+        Pending p = _deferredLobby;
+        _deferredLobby = null;
+        if (p == null) return;
+        _input.ProcessPending();
+        IntPtr fg = Native.GetForegroundWindow();
+        if (fg == IntPtr.Zero) return;
+        // If the lobby is no longer in front, the earlier block is moot.
+        if (fg != p.Window.Hwnd && Native.GetAncestor(fg, Native.GA_ROOTOWNER) != p.Window.RootOwner)
+            return;
+        Evaluate(p);
+    }
+
     private void Evaluate(Pending p)
     {
         WindowInfo next = p.Window;
@@ -201,6 +225,12 @@ internal sealed class FocusMonitor : IDisposable
             _lastGameFocusTick = p.EventTime;
 
         int judgeTime = unchecked(p.EventTime + ClockSlackMs);
+        if (p.LobbyWaited)
+        {
+            int now = Environment.TickCount;
+            if (FocusPolicy.Elapsed(now, p.EventTime) > 0)
+                judgeTime = unchecked(now + ClockSlackMs);
+        }
         var snapshot = new FocusSnapshot
         {
             EventTime = p.EventTime,
@@ -246,6 +276,15 @@ internal sealed class FocusMonitor : IDisposable
         };
 
         Decision decision = FocusPolicy.Decide(snapshot, options);
+        if (decision.Verdict == Verdict.Blocked && snapshot.NextIsLobby && !p.LobbyWaited)
+        {
+            p.LobbyWaited = true;
+            _deferredLobby = p;
+            _lobbyWaitTimer.Stop();
+            _lobbyWaitTimer.Start();
+            ClickDiag.Write("lobby", "deferred " + LobbyClickWaitMs + "ms before blocking, waiting for a click that may still be queued");
+            return;
+        }
         if (snapshot.NextIsLobby)
         {
             string Age(int? tick) => tick.HasValue ? FocusPolicy.Elapsed(judgeTime, tick.Value) + "ms" : "none";
@@ -533,6 +572,7 @@ internal sealed class FocusMonitor : IDisposable
         if (_focusHook != IntPtr.Zero) Native.UnhookWinEvent(_focusHook);
         _focusHook = IntPtr.Zero;
         _pollTimer.Dispose();
+        _lobbyWaitTimer.Dispose();
         foreach (var held in _bursts.Flush()) _log.Add(held);
         _input.Dispose();
     }

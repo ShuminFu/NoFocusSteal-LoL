@@ -22,17 +22,20 @@ internal static class ClickTarget
     /// </summary>
     public const int StaleCursorMs = 2000;
 
-    public static IntPtr Resolve(IntPtr underRoot, IntPtr foregroundRoot, IntPtr capturedRoot, bool cursorVisible, bool cursorRecentlyMoved = true)
+    public static IntPtr Resolve(IntPtr underRoot, IntPtr foregroundRoot, IntPtr capturedRoot, bool cursorVisible, bool cursorRecentlyMoved = true, bool pointerOnTaskbar = false)
     {
         if (capturedRoot != IntPtr.Zero)
             return capturedRoot;
         if (!cursorVisible && foregroundRoot != IntPtr.Zero)
             return foregroundRoot;
+        // Repeated clicks on the same taskbar button often do not move the cursor.
+        // That is still a taskbar click, not a leftover cursor over a background window.
         if (cursorVisible
             && foregroundRoot != IntPtr.Zero
             && underRoot != IntPtr.Zero
             && underRoot != foregroundRoot
-            && !cursorRecentlyMoved)
+            && !cursorRecentlyMoved
+            && !pointerOnTaskbar)
             return foregroundRoot;
         return underRoot;
     }
@@ -56,7 +59,8 @@ internal static class ClickTarget
                             && (ci.flags & Native.CURSOR_SUPPRESSED) == 0;
         }
 
-        return Resolve(Root(under), Root(foreground), captured, cursorVisible, cursorRecentlyMoved);
+        bool pointerOnTaskbar = SwitcherClick.IsSwitcherWindow(under);
+        return Resolve(Root(under), Root(foreground), captured, cursorVisible, cursorRecentlyMoved, pointerOnTaskbar);
     }
 
     private static IntPtr Root(IntPtr hwnd)

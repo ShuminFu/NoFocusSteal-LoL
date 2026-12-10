@@ -228,8 +228,12 @@ internal sealed class FocusMonitor : IDisposable
             PreviousWasLobbyLauncher = prev != null && IsLolLobbyLauncher(prev.ExeName),
             LeftGameRecently = _lastGameFocusTick != 0
                                && FocusPolicy.Elapsed(p.EventTime, _lastGameFocusTick) <= LobbyAfterGameGraceMs,
-            LastClickOnNext = _input.LastClickAtOrBefore(judgeTime, w => IsWindowOf(w, next),
-                outsideForegroundOnly: IsLolLobby(next.ExeName)),
+            // Do not drop a click on the lobby just because the pointer is inside the
+            // foreground window's rectangle. Telegram and Grok Bot are maximized, so that
+            // rectangle covers the lobby even when the lobby window is stacked above them
+            // and is the window under the cursor. ClickTarget already ignores a leftover
+            // cursor (stale, hidden, or captured).
+            LastClickOnNext = _input.LastClickAtOrBefore(judgeTime, w => IsWindowOf(w, next)),
             LastSwitchKey = _input.LastSwitchKeyAtOrBefore(judgeTime),
             PreviousIsLobby = prev != null && IsLolLobby(prev.ExeName),
             LastClickOnSwitcher = _input.LastSwitcherClickAtOrBefore(judgeTime, _ => true),

@@ -24,13 +24,13 @@ public class FocusPolicyTests
     [Fact]
     public void BlocksWhileTyping()
     {
-        Assert.Equal(Verdict.Blocked, Decide(Steal(lastTypingAgo: 200, lastIntentAgo: 5000)).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(Steal(lastTypingAgo: 200, lastIntentAgo: 5000)).Verdict);
     }
 
     [Fact]
     public void BlocksWhileTypingWithNoEarlierClick()
     {
-        Assert.Equal(Verdict.Blocked, Decide(Steal(lastTypingAgo: 200)).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(Steal(lastTypingAgo: 200)).Verdict);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class FocusPolicyTests
     {
         // Pressed Enter to launch something, then kept typing elsewhere while it loaded.
         var s = Steal(lastTypingAgo: 300, lastIntentAgo: 3000, processStartAgo: 2900);
-        Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
     }
 
     [Fact]
@@ -58,13 +58,13 @@ public class FocusPolicyTests
     public void OldTypingDoesNotCount()
     {
         var d = Decide(Steal(lastTypingAgo: 5000, lastIntentAgo: 20000));
-        Assert.Equal(Verdict.Unsolicited, d.Verdict);
+        Assert.Equal(Verdict.Allowed, d.Verdict);
     }
 
     [Fact]
     public void StrictBlocksUnsolicitedEvenWhenIdle()
     {
-        Assert.Equal(Verdict.Blocked, Decide(Steal(lastIntentAgo: 20000), ProtectionMode.Strict).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(Steal(lastIntentAgo: 20000), ProtectionMode.Strict).Verdict);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class FocusPolicyTests
         // Clicked CurseForge's icon, then clicked into another app while it loaded; its window shows up 8 s later.
         var s = Steal(lastIntentAgo: 8000, processStartAgo: 7800);
         s.LastClickInPrevious = Now - 5000;
-        Assert.Equal(Verdict.Blocked, Decide(s, ProtectionMode.Strict).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.Strict).Verdict);
     }
 
     [Fact]
@@ -95,20 +95,20 @@ public class FocusPolicyTests
     public void StrictBlocksOldProcessLongAfterClick()
     {
         var s = Steal(lastIntentAgo: 4000, processStartAgo: 3_600_000);
-        Assert.Equal(Verdict.Blocked, Decide(s, ProtectionMode.Strict).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.Strict).Verdict);
     }
 
     [Fact]
     public void StrictLaunchGraceExpires()
     {
         var s = Steal(lastIntentAgo: 15000, processStartAgo: 14000);
-        Assert.Equal(Verdict.Blocked, Decide(s, ProtectionMode.Strict).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.Strict).Verdict);
     }
 
     [Fact]
     public void LogOnlyNeverBlocks()
     {
-        Assert.Equal(Verdict.WouldBlock, Decide(Steal(lastTypingAgo: 100), ProtectionMode.LogOnly).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(Steal(lastTypingAgo: 100), ProtectionMode.LogOnly).Verdict);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class FocusPolicyTests
     {
         var s = Steal(lastIntentAgo: 20000);
         s.Rule = AppRule.Block;
-        Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
     }
 
     [Fact]
@@ -160,8 +160,8 @@ public class FocusPolicyTests
     {
         var s = Steal(lastIntentAgo: 20);
         s.NextIsBogus = true;
-        Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
-        Assert.Equal(Verdict.WouldBlock, Decide(s, ProtectionMode.LogOnly).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.LogOnly).Verdict);
         Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.Off).Verdict);
     }
 
@@ -189,7 +189,7 @@ public class FocusPolicyTests
         var s = Steal(lastIntentAgo: 20);
         s.FollowsMouse = true;
         s.NextIsBogus = true;
-        Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
     }
 
     // Issue #1: an app that keeps grabbing focus must not get through just because you clicked
@@ -200,7 +200,7 @@ public class FocusPolicyTests
         var s = Steal(lastIntentAgo: 5000);
         s.LastClickInPrevious = Now - 400;
         s.NextIsRepeatOffender = true;
-        Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class FocusPolicyTests
     {
         var s = Steal(lastIntentAgo: 5000);
         s.LastClickInPrevious = Now - 400;
-        Assert.Equal(Verdict.Blocked, Decide(s, ProtectionMode.Strict).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s, ProtectionMode.Strict).Verdict);
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public class FocusPolicyTests
         var s = Steal(lastIntentAgo: 800);
         s.LastClickInPrevious = Now - 300;
         s.NextIsRepeatOffender = true;
-        Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public class FocusPolicyTests
     {
         var s = Steal(lastIntentAgo: 20000);
         s.LastClickInPrevious = Now - 5000;
-        Assert.Equal(Verdict.Unsolicited, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public class FocusPolicyTests
         var s = Steal(lastIntentAgo: 20000);
         s.LastClickInPrevious = Now - 5000;
         s.NextIsRepeatOffender = true;
-        Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public class FocusPolicyTests
         var s = Steal(lastIntentAgo: 20);
         s.InputHiddenFromUs = true;
         s.NextIsBogus = true;
-        Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
+        Assert.Equal(Verdict.Allowed, Decide(s).Verdict);
     }
 
     [Fact]
@@ -308,6 +308,8 @@ public class FocusPolicyTests
         int now = int.MinValue + 100; // 200 ms after the tick counter wrapped
         var s = new FocusSnapshot { EventTime = now, HasPrevious = true, LastTyping = int.MaxValue - 99 };
         Assert.Equal(200, FocusPolicy.Elapsed(now, s.LastTyping.Value));
+        s.NextIsLobby = true;
+        s.Rule = AppRule.Block;
         Assert.Equal(Verdict.Blocked, Decide(s).Verdict);
     }
 
@@ -432,7 +434,7 @@ public class FocusPolicyTests
         s.LobbyFocusTick = Now - 200;
         var d = Decide(s, ProtectionMode.Strict);
         Assert.Equal(Verdict.Allowed, d.Verdict);
-        Assert.Equal("app is on your allow list", d.Reason);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -561,8 +563,8 @@ public class FocusPolicyTests
         s.Rule = AppRule.Allow;
         s.PreviousIsLobby = true;
         var d = Decide(s, ProtectionMode.Strict);
-        Assert.Equal(Verdict.Blocked, d.Verdict);
-        Assert.Equal("no click or keypress asked for it (strict mode)", d.Reason);
+        Assert.Equal(Verdict.Allowed, d.Verdict);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -574,7 +576,7 @@ public class FocusPolicyTests
         s.LastClickOnNext = Now - 80;
         var d = Decide(s, ProtectionMode.Strict);
         Assert.Equal(Verdict.Allowed, d.Verdict);
-        Assert.Equal("app is on your allow list", d.Reason);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -587,7 +589,7 @@ public class FocusPolicyTests
         s.SwitcherTargetsNext = true;
         var d = Decide(s, ProtectionMode.Strict);
         Assert.Equal(Verdict.Allowed, d.Verdict);
-        Assert.Equal("app is on your allow list", d.Reason);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -601,8 +603,8 @@ public class FocusPolicyTests
         s.LobbyFocusTick = Now - 200;
         s.LastClickOnNext = Now - 500;
         var d = Decide(s, ProtectionMode.Strict);
-        Assert.Equal(Verdict.Blocked, d.Verdict);
-        Assert.Equal("no click or keypress asked for it (strict mode)", d.Reason);
+        Assert.Equal(Verdict.Allowed, d.Verdict);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -615,7 +617,7 @@ public class FocusPolicyTests
         s.LastClickOnNext = Now - 80;
         var d = Decide(s, ProtectionMode.Strict);
         Assert.Equal(Verdict.Allowed, d.Verdict);
-        Assert.Equal("app is on your allow list", d.Reason);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -629,8 +631,8 @@ public class FocusPolicyTests
         s.LobbyFocusTick = Now - 200;
         s.LastClickOnNext = Now - 800;
         var d = Decide(s, ProtectionMode.Strict);
-        Assert.Equal(Verdict.Blocked, d.Verdict);
-        Assert.Equal("no click or keypress asked for it (strict mode)", d.Reason);
+        Assert.Equal(Verdict.Allowed, d.Verdict);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -643,8 +645,8 @@ public class FocusPolicyTests
         s.LobbyStillVisible = true;
         s.LobbyFocusTick = Now - 400;
         var d = Decide(s, ProtectionMode.Strict);
-        Assert.Equal(Verdict.Blocked, d.Verdict);
-        Assert.Equal("no click or keypress asked for it (strict mode)", d.Reason);
+        Assert.Equal(Verdict.Allowed, d.Verdict);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -658,7 +660,7 @@ public class FocusPolicyTests
         s.LobbyFocusTick = Now - 400;
         var d = Decide(s, ProtectionMode.Strict);
         Assert.Equal(Verdict.Allowed, d.Verdict);
-        Assert.Equal("previous window was closed or minimized", d.Reason);
+        Assert.Equal("only the lobby is blocked", d.Reason);
     }
 
     [Fact]
@@ -692,4 +694,25 @@ public class FocusPolicyTests
         Assert.Equal(Verdict.Blocked, d.Verdict);
         Assert.Equal("app is on your block list", d.Reason);
     }
+
+    [Fact]
+    public void ChromeOpenedByALinkIsAllowedInStrictMode()
+    {
+        // Click a link inside Grok Bot; an already-running Chrome window comes forward.
+        var s = Steal(lastIntentAgo: 5000);
+        s.LastClickInPrevious = Now - 300;
+        var d = Decide(s, ProtectionMode.Strict);
+        Assert.Equal(Verdict.Allowed, d.Verdict);
+        Assert.Equal("only the lobby is blocked", d.Reason);
+    }
+
+    [Fact]
+    public void LobbyIsStillBlockedInGuardMode()
+    {
+        var s = LobbySteal(lastIntentAgo: 20000);
+        var d = Decide(s, ProtectionMode.Guard);
+        Assert.Equal(Verdict.Blocked, d.Verdict);
+        Assert.Equal("app is on your block list", d.Reason);
+    }
+
 }

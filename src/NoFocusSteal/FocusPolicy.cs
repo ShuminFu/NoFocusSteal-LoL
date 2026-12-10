@@ -163,6 +163,11 @@ public static class FocusPolicy
                 return Allow("follows your taskbar or tray click");
             return Allow("follows your click or keypress");
         }
+        // Only the League lobby may be blocked. A link that opens Chrome, a switch to
+        // Telegram, and every other app are left alone, even in strict mode and even
+        // while the lobby is the window in front.
+        if (!s.NextIsLobby)
+            return Allow("only the lobby is blocked");
         bool holdLobby = HoldingLobby(s) && !UserAskedToLeaveLobby(s, o);
         // If the lobby hwnd flickered hidden or was recreated, don't treat that as you leaving it.
         if (s.PreviousGone && lobbyOk && !holdLobby)

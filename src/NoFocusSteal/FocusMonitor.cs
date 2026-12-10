@@ -246,6 +246,28 @@ internal sealed class FocusMonitor : IDisposable
         };
 
         Decision decision = FocusPolicy.Decide(snapshot, options);
+        if (snapshot.NextIsLobby)
+        {
+            string Age(int? tick) => tick.HasValue ? FocusPolicy.Elapsed(judgeTime, tick.Value) + "ms" : "none";
+            string blockedAge = snapshot.HasLobbyBlockedTick
+                ? FocusPolicy.Elapsed(judgeTime, snapshot.LobbyBlockedTick) + "ms"
+                : "none";
+            bool spent = snapshot.LastClickOnNext.HasValue && snapshot.HasLobbyBlockedTick
+                && FocusPolicy.Elapsed(snapshot.LobbyBlockedTick, snapshot.LastClickOnNext.Value) >= 0;
+            ClickDiag.Write("lobby",
+                "verdict=" + decision.Verdict
+                + " reason=" + decision.Reason
+                + " next=" + next.ExeName + " " + next.Title
+                + " previous=" + (prev == null ? "(none)" : prev.ExeName + " " + prev.Title)
+                + " lastClickOnLobby=" + Age(snapshot.LastClickOnNext)
+                + " lobbyClickSpentByEarlierBlock=" + (spent ? "yes" : "no")
+                + " lastSwitcherClick=" + Age(snapshot.LastClickOnSwitcher)
+                + " switcherNameMatchesLobby=" + (snapshot.SwitcherTargetsNext ? "yes" : "no")
+                + " lastClickInPrevious=" + Age(snapshot.LastClickInPrevious)
+                + " lastSwitchKey=" + Age(snapshot.LastSwitchKey)
+                + " lobbyBlockedAgo=" + blockedAge
+                + " clicks=" + _input.DescribeRecentClicks(judgeTime));
+        }
         if (decision.Verdict == Verdict.Blocked && IsLolLobby(next.ExeName))
         {
             _lastLobbyBlockedTick = p.EventTime;

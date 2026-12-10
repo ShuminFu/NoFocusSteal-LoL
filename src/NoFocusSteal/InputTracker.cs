@@ -135,6 +135,24 @@ internal sealed class InputTracker : NativeWindow, IDisposable
         return best;
     }
 
+    /// <summary>Recent recorded clicks, newest last, for the diagnostic log. Does not include ignored injected clicks.</summary>
+    public string DescribeRecentClicks(int time)
+    {
+        var parts = new System.Collections.Generic.List<string>();
+        for (int i = 0; i < _clickCount; i++)
+        {
+            int t = _clicks[i];
+            int age = FocusPolicy.Elapsed(time, t);
+            if (age < 0 || age > 8000) continue;
+            string sw = _clickSwitcherNames[i];
+            parts.Add("ageMs=" + age
+                + " window=" + ClickDiag.DescribeWindow(_clickWindows[i])
+                + " outsideFg=" + (_clickOutsideForeground[i] ? "yes" : "no")
+                + " switcherName=" + (sw == null ? "(none)" : (sw.Length == 0 ? "(empty)" : sw)));
+        }
+        return parts.Count == 0 ? "(no recorded click in 8s)" : string.Join(" || ", parts);
+    }
+
     /// <summary>Record input that happened but that Raw Input didn't report (touch, pen), as a deliberate action.</summary>
     public void AddIntent(int time) => Push(_intents, ref _intentNext, ref _intentCount, time);
 
@@ -177,8 +195,18 @@ internal sealed class InputTracker : NativeWindow, IDisposable
         LastAnyInput = time;
         HasAnyInput = true;
 
-        if (IsIgnoring) return;
-        if (device == IntPtr.Zero && !TrustInjectedInput) return;
+        bool injected = device == IntPtr.Zero;
+        bool ignored = IsIgnoring || (injected && !TrustInjectedInput);
+
+        if (type == Native.RIM_TYPEMOUSE)
+        {
+            ushort earlyButtons = (ushort)Marshal.ReadInt16(_buffer, data + 4);
+            const ushort earlyDown = 0x0001 | 0x0004 | 0x0010 | 0x0040 | 0x0100;
+            if ((earlyButtons & earlyDown) != 0 && ignored)
+                LogButtonDown(time, injected, recorded: false, ignoredBecause: IsIgnoring ? "self-injected ignore window" : "injected input not trusted");
+        }
+
+        if (ignored) return;
 
         if (type == Native.RIM_TYPEKEYBOARD)
         {
@@ -217,6 +245,7 @@ internal sealed class InputTracker : NativeWindow, IDisposable
                 _clickSwitcherNames[_clickNext] = switcherName;
                 _clickOutsideForeground[_clickNext] = outsideForeground;
                 Push(_clicks, ref _clickNext, ref _clickCount, time);
+                LogButtonDown(time, injected, recorded: true, ignoredBecause: null);
             }
 
             // Pointer movement matters when Windows is set to activate the window under the mouse
@@ -325,6 +354,46 @@ internal sealed class InputTracker : NativeWindow, IDisposable
         if (root == IntPtr.Zero) root = hwnd;
         if (!Native.GetWindowRect(root, out Native.RECT rc)) return false;
         return pt.X < rc.Left || pt.X >= rc.Right || pt.Y < rc.Top || pt.Y >= rc.Bottom;
+    }
+
+    private void LogButtonDown(int time, bool injected, bool recorded, string ignoredBecause)
+    {
+        try
+        {
+            IntPtr under = IntPtr.Zero;
+            IntPtr foreground = Native.GetForegroundWindow();
+            IntPtr clicked = IntPtr.Zero;
+            bool outsideForeground = false;
+            bool recentlyMoved = false;
+            string pointName = null;
+            bool onSwitcher = false;
+            if (Native.GetCursorPos(out Native.POINT cursor))
+            {
+                under = Native.WindowFromPoint(cursor);
+                outsideForeground = IsOutsideWindow(foreground, cursor);
+                int? lastMove = LastMouseMoveAtOrBefore(time);
+                recentlyMoved = lastMove.HasValue
+                    && FocusPolicy.Elapsed(time, lastMove.Value) <= ClickTarget.StaleCursorMs;
+                clicked = ClickTarget.ResolveFromDesktop(under, foreground, recentlyMoved);
+                onSwitcher = SwitcherClick.IsSwitcherWindow(under) || SwitcherClick.IsPointOnTaskbar(cursor);
+                if (onSwitcher)
+                    pointName = SwitcherClick.NameAt(cursor) ?? "";
+            }
+            string detail = "recorded=" + (recorded ? "yes" : "no")
+                + " injected=" + (injected ? "yes" : "no")
+                + (string.IsNullOrEmpty(ignoredBecause) ? "" : " ignored=" + ignoredBecause)
+                + " under=" + ClickDiag.DescribeWindow(under)
+                + " resolved=" + ClickDiag.DescribeWindow(clicked)
+                + " foreground=" + ClickDiag.DescribeWindow(foreground)
+                + " pointerOutsideForegroundRect=" + (outsideForeground ? "yes" : "no")
+                + " cursorMovedWithin2s=" + (recentlyMoved ? "yes" : "no")
+                + " onTaskbarOrTray=" + (onSwitcher ? "yes" : "no")
+                + " taskbarOrTrayName=" + (pointName == null ? "(not read)" : (pointName.Length == 0 ? "(empty)" : pointName));
+            ClickDiag.Write("click", detail);
+        }
+        catch
+        {
+        }
     }
 
     public void Dispose()
